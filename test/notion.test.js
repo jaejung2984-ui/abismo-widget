@@ -42,3 +42,25 @@ assert.deepEqual(extractDecisions(blocks), ['대화창: 말풍선 유지', '다�
   assert.equal(calls[1].opt.headers['Notion-Version'], '2022-06-28');
   console.log('모든 테스트 통과');
 })();
+
+// ---------- 작업 기록 ----------
+{
+  const { normLog, weekStart, Notion: N2 } = require('../src/notion');
+  const l = normLog({ id: 'ab-cd', properties: { '멤버': { select: { name: '한승우' } }, '시작': { date: { start: '2026-12-07T10:00:00.000Z' } }, '종료': { date: null }, '시간(분)': { number: null } } });
+  assert.deepStrictEqual(l, { id: 'abcd', member: '한승우', start: '2026-12-07T10:00:00.000Z', end: null, minutes: 0 });
+  const ws = weekStart(new Date(2026, 11, 9, 15)); // 12/9 수
+  assert.strictEqual(ws.getDate(), 7); assert.strictEqual(ws.getDay(), 1); assert.strictEqual(ws.getHours(), 0);
+  assert.strictEqual(weekStart(new Date(2026, 11, 13, 23)).getDate(), 7); // 일요일 → 그 주 월요일
+  const calls = [];
+  const n = new N2('t'); n.req = async (path, method, body) => { calls.push({ path, method, body }); return { id: '11-22' }; };
+  (async () => {
+    const id = await n.startLog('최재정', Date.UTC(2026, 11, 7, 1));
+    assert.strictEqual(id, '1122');
+    assert.strictEqual(calls[0].body.parent.database_id, '42fefa8a42de81139fe6e15af6ef6ca9');
+    assert.strictEqual(calls[0].body.properties['멤버'].select.name, '최재정');
+    await n.endLog('1122', Date.UTC(2026, 11, 7, 3), 120);
+    assert.strictEqual(calls[1].method, 'PATCH');
+    assert.strictEqual(calls[1].body.properties['시간(분)'].number, 120);
+    console.log('작업 기록 테스트 통과');
+  })().catch((e) => { console.error(e); process.exit(1); });
+}

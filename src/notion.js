@@ -7,6 +7,7 @@ const DB = {
   meeting: 'ab633a8ef9584e88861e9b741ac1b3ba',  // 회의
   board: '42aefa8a42de80be92c2d8c329c4dc35',    // 게시판 > 게시글
   track: '9348741b3c144c92a6ca516d19de21b9',    // 업무 트랙
+  worklog: '42fefa8a42de81139fe6e15af6ef6ca9',  // 기록 > 작업 기록 (업무 시작 · 종료)
 };
 
 const MEMBERS = ['최재정', '한승우', '남민지', '장민준', '정재윤', '최우아'];
@@ -67,6 +68,23 @@ function normPost(p) {
 
 function normTrack(p) {
   return { id: cleanId(p.id), title: titleOf(p, '이름') || '(이름 없음)', status: selectOf(p, '상태'), part: selectOf(p, '파트') };
+}
+
+function normLog(p) {
+  return {
+    id: cleanId(p.id),
+    member: selectOf(p, '멤버'),
+    start: dateOf(p, '시작'),
+    end: dateOf(p, '종료'),
+    minutes: p.properties?.['시간(분)']?.number || 0,
+  };
+}
+
+// 이번 주 월요일 0시
+function weekStart(now = new Date()) {
+  const d = new Date(now); d.setHours(0, 0, 0, 0);
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  return d;
 }
 
 // 회의록 본문에서 '결정한 것' 아래 목록만 뽑기
@@ -136,11 +154,15 @@ class Notion {
       }),
       this.queryAll(DB.track),
     ]);
+    // 작업 기록: 이번 주 + 12시간 안에 시작해 아직 안 끝난 것 (일요일 밤에 시작한 경우)
+    const since = new Date(Math.min(weekStart().getTime(), Date.now() - 12 * 3600000));
+    const logs = await this.queryAll(DB.worklog, { filter: { property: '시작', date: { on_or_after: since.toISOString() } } }).catch(() => null);
     return {
       todos: todos.map(normTodo),
       meetings: meetings.map(normMeeting).filter((m) => m.date),
       posts: posts.map(normPost),
       tracks: tracks.map(normTrack),
+      logs: logs ? logs.map(normLog) : null,
       loadedAt: new Date().toISOString(),
     };
   }
@@ -171,6 +193,24 @@ class Notion {
     const page = await this.req('/pages', 'POST', { parent: { database_id: DB.todo }, properties });
     return normTodo(page);
   }
+
+  // 업무 시작: 종료 칸이 빈 줄을 만들어 '업무 중'으로 보이게
+  async startLog(member, start) {
+    const d = new Date(start);
+    const page = await this.req('/pages', 'POST', { parent: { database_id: DB.worklog }, properties: {
+      '기록': { title: [{ text: { content: `${member} ${d.getMonth() + 1}/${d.getDate()}` } }] },
+      '멤버': { select: { name: member } },
+      '시작': { date: { start: d.toISOString() } },
+    } });
+    return cleanId(page.id);
+  }
+
+  async endLog(id, end, minutes) {
+    await this.req(`/pages/${id}`, 'PATCH', { properties: {
+      '종료': { date: { start: new Date(end).toISOString() } },
+      '시간(분)': { number: minutes },
+    } });
+  }
 }
 
-module.exports = { Notion, MEMBERS, DB, normTodo, normMeeting, normPost, normTrack, extractDecisions };
+module.exports = { Notion, MEMBERS, DB, normTodo, normMeeting, normPost, normTrack, normLog, weekStart, extractDecisions };

@@ -1,12 +1,14 @@
 const { app, BrowserWindow, ipcMain, screen, shell, Tray, Menu, nativeImage } = require('electron');
 const path = require('path');
 const fs = require('fs');
-const { Notion, MEMBERS } = require('./notion');
+const { Notion, MEMBERS, weekStart } = require('./notion');
+const pkg = require('../package.json');
 
 const ICON_W = 240, ICON_H = 76;     // 아이콘 창 (왼쪽 투명 영역에 타이머 알약)
 const POPUP_W = 380, POPUP_H = 680;
 const BUBBLE_W = 320, BUBBLE_H = 96;
 const REFRESH_MS = 5 * 60 * 1000;    // 5분마다 노션 다시 불러오기
+const UPDATE_MS = 6 * 3600 * 1000;   // 6시간마다 새 버전 확인
 
 let iconWin, popupWin, bubbleWin, tray;
 let data = null;          // 마지막으로 불러온 노션 데이터
@@ -20,7 +22,8 @@ const store = {
   read() { try { return JSON.parse(fs.readFileSync(this.file(), 'utf8')); } catch { return {}; } },
   write(obj) { fs.mkdirSync(path.dirname(this.file()), { recursive: true }); fs.writeFileSync(this.file(), JSON.stringify(obj, null, 2)); },
 };
-let settings = Object.assign({ token: '', me: '', nudgeMinutes: 30, nudgeOn: true, work: null, log: {} }, store.read());
+let settings = Object.assign({ token: '', me: '', nudgeMinutes: 30, nudgeOn: true, hidden: false, work: null, log: {}, pendingLogs: [] }, store.read());
+let update = null; // { version, url }
 const save = () => store.write(settings);
 const notion = () => (settings.token ? new Notion(settings.token) : null);
 
@@ -35,13 +38,15 @@ function workState() {
 }
 function workAction(action) {
   const w = settings.work;
-  if (action === 'start' && !w) settings.work = { status: 'running', startedAt: Date.now(), accumulated: 0 };
+  if (action === 'start' && !w) { settings.work = { status: 'running', startedAt: Date.now(), firstStart: Date.now(), accumulated: 0, logId: null }; openLog(); }
   if (action === 'pause' && w && w.status === 'running') { w.accumulated += Date.now() - w.startedAt; w.status = 'paused'; }
   if (action === 'resume' && w && w.status === 'paused') { w.startedAt = Date.now(); w.status = 'running'; }
   if (action === 'stop' && w) {
     const elapsed = w.accumulated + (w.status === 'running' ? Date.now() - w.startedAt : 0);
     settings.log[todayKey()] = (settings.log[todayKey()] || 0) + elapsed;
+    settings.pendingLogs.push({ logId: w.logId, start: w.firstStart || w.startedAt, end: Date.now(), minutes: Math.round(elapsed / 60000) });
     settings.work = null;
+    flushLogs();
   }
   save();
   if (action === 'start') { bubble(startMessage()); scheduleNudge(); }
@@ -50,6 +55,48 @@ function workAction(action) {
   if (action === 'resume') scheduleNudge();
   broadcast();
 }
+// ---------- 작업 기록 → 노션 '작업 기록' ----------
+async function openLog() {
+  const n = notion(); const w = settings.work;
+  if (!n || !w || !settings.me) return;
+  try { w.logId = await n.startLog(settings.me, w.firstStart); save(); } catch { /* 종료할 때 한 줄로 다시 기록 */ }
+}
+let flushing = false;
+async function flushLogs() {
+  const n = notion();
+  if (!n || flushing || !settings.pendingLogs.length) return;
+  flushing = true;
+  try {
+    while (settings.pendingLogs.length) {
+      const e = settings.pendingLogs[0];
+      if (!e.logId) e.logId = await n.startLog(settings.me, e.start);
+      await n.endLog(e.logId, e.end, e.minutes);
+      settings.pendingLogs.shift(); save();
+    }
+    await refresh();
+  } catch { save(); /* 다음 새로 고침 때 다시 시도 */ }
+  flushing = false;
+}
+// 이번 주 멤버별 작업 시간(분) · 업무 중 여부
+function teamStats() {
+  const logs = data?.logs;
+  if (!logs) return null;
+  const monday = weekStart().getTime();
+  const recent = Date.now() - 12 * 3600000;
+  const stats = MEMBERS.map((name) => {
+    const mine = logs.filter((l) => l.member === name);
+    let minutes = mine.filter((l) => l.end && new Date(l.start).getTime() >= monday).reduce((a, l) => a + l.minutes, 0);
+    let online = mine.some((l) => !l.end && new Date(l.start).getTime() >= recent);
+    if (name === settings.me) {
+      online = !!settings.work;
+      minutes += settings.pendingLogs.filter((e) => e.start >= monday && !logs.some((l) => l.id === e.logId && l.end)).reduce((a, e) => a + e.minutes, 0);
+      if (settings.work) minutes += Math.round(workState().elapsed / 60000);
+    }
+    return { name, minutes, online };
+  });
+  return stats;
+}
+
 const fmtDur = (ms) => { const m = Math.floor(ms / 60000); const h = Math.floor(m / 60); return h ? `${h}시간 ${m % 60}분` : `${m}분`; };
 
 // ---------- 말풍선 문구 ----------
@@ -91,6 +138,8 @@ async function refresh() {
     data = await n.loadAll();
     lastError = null;
     if (prev) detectNews(prev, data);
+    if (settings.pendingLogs.length) setTimeout(flushLogs, 0);
+    if (settings.work && !settings.work.logId) openLog();
   } catch (e) {
     lastError = e.status === 401 ? '노션 키가 맞지 않아요. 설정에서 다시 넣어 주세요' : e.status === 404 ? '노션 페이지에 연결 권한이 없어요. 아비즈모 페이지에 연결(integration)을 추가해 주세요' : '노션을 불러오지 못했어요: ' + e.message;
   }
@@ -157,7 +206,7 @@ function togglePopup() {
   refresh();
 }
 function bubble(text) {
-  if (!bubbleWin || !text) return;
+  if (!bubbleWin || !text || settings.hidden) return;
   const b = iconWin.getBounds();
   bubbleWin.setBounds({ x: b.x + b.width - BUBBLE_W - 4, y: b.y - BUBBLE_H + 4, width: BUBBLE_W, height: BUBBLE_H });
   bubbleWin.webContents.send('bubble', text);
@@ -167,7 +216,7 @@ function bubble(text) {
 }
 
 function snapshot() {
-  return { settings: { me: settings.me, hasToken: !!settings.token, nudgeOn: settings.nudgeOn, nudgeMinutes: settings.nudgeMinutes }, members: MEMBERS, data, error: lastError, work: workState(), hasNews };
+  return { settings: { me: settings.me, hasToken: !!settings.token, nudgeOn: settings.nudgeOn, nudgeMinutes: settings.nudgeMinutes }, members: MEMBERS, data, team: teamStats(), error: lastError, work: workState(), hasNews, update, version: app.getVersion() };
 }
 function broadcast() {
   const s = snapshot();
@@ -204,6 +253,7 @@ ipcMain.handle('work', (_e, action) => { workAction(action); return snapshot(); 
 ipcMain.on('open', (_e, url) => { if (/^https:\/\//.test(url)) shell.openExternal(url); });
 ipcMain.on('toggle-popup', () => togglePopup());
 ipcMain.on('hide-popup', () => popupWin.hide());
+ipcMain.on('open-update', () => { if (update) shell.openExternal(update.url); });
 ipcMain.on('icon-hover', (_e, over) => iconWin.setIgnoreMouseEvents(!over, { forward: true }));
 
 // ---------- 시작 ----------
@@ -213,13 +263,11 @@ app.whenReady().then(() => {
   const trayImg = nativeImage.createFromPath(path.join(__dirname, '..', 'assets', 'whale.png')).resize({ width: 18, height: 18 });
   tray = new Tray(trayImg);
   tray.setToolTip('아비즈모 위젯');
-  tray.setContextMenu(Menu.buildFromTemplate([
-    { label: '팝업 열기', click: () => togglePopup() },
-    { label: '노션 새로 고침', click: () => refresh() },
-    { type: 'separator' },
-    { label: '로그인할 때 자동 실행', type: 'checkbox', checked: app.getLoginItemSettings().openAtLogin, click: (i) => app.setLoginItemSettings({ openAtLogin: i.checked }) },
-    { label: '종료', click: () => app.quit() },
-  ]));
+  buildTrayMenu();
+  if (settings.hidden) iconWin.once('ready-to-show', () => iconWin.hide());
+  iconWin.webContents.once('did-finish-load', () => { if (settings.hidden) iconWin.hide(); });
+  checkUpdate();
+  setInterval(checkUpdate, UPDATE_MS);
   refresh();
   refreshTimer = setInterval(refresh, REFRESH_MS);
   if (settings.work?.status === 'running') scheduleNudge();
@@ -227,3 +275,47 @@ app.whenReady().then(() => {
   if (!settings.token || !settings.me) setTimeout(togglePopup, 800); // 첫 실행이면 설정 화면부터
 });
 app.on('window-all-closed', (e) => e.preventDefault());
+
+// ---------- 메뉴 막대(트레이) ----------
+function setHidden(hidden) {
+  settings.hidden = hidden; save();
+  if (hidden) { iconWin.hide(); bubbleWin.hide(); } else iconWin.showInactive();
+  buildTrayMenu();
+}
+function buildTrayMenu() {
+  if (!tray) return;
+  const items = [];
+  if (update) items.push({ label: `새 버전 받기 (v${update.version})`, click: () => shell.openExternal(update.url) }, { type: 'separator' });
+  items.push(
+    { label: '팝업 열기', click: () => togglePopup() },
+    { label: '노션 새로 고침', click: () => refresh() },
+    { type: 'separator' },
+    { label: '고래 아이콘 숨기기', type: 'checkbox', checked: settings.hidden, click: (i) => setHidden(i.checked) },
+    { label: '로그인할 때 자동 실행', type: 'checkbox', checked: app.getLoginItemSettings().openAtLogin, click: (i) => app.setLoginItemSettings({ openAtLogin: i.checked }) },
+    { type: 'separator' },
+    { label: `아비즈모 위젯 v${app.getVersion()}`, enabled: false },
+    { label: '종료', click: () => app.quit() },
+  );
+  tray.setContextMenu(Menu.buildFromTemplate(items));
+}
+
+// ---------- 새 버전 확인 (GitHub 릴리스) ----------
+const newer = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
+async function checkUpdate() {
+  const repo = pkg.updateRepo;
+  if (!repo) return;
+  try {
+    const res = await fetch(`https://api.github.com/repos/${repo}/releases/latest`, { headers: { Accept: 'application/vnd.github+json' } });
+    if (!res.ok) return;
+    const rel = await res.json();
+    const version = String(rel.tag_name || '').replace(/^v/, '');
+    if (!version || !newer(version, app.getVersion())) return;
+    const want = process.platform === 'darwin' ? '.dmg' : '.exe';
+    const asset = (rel.assets || []).find((a) => a.name.endsWith(want) && (process.platform !== 'darwin' || a.name.includes(process.arch === 'arm64' ? 'arm64' : 'x64')))
+      || (rel.assets || []).find((a) => a.name.endsWith(want));
+    const first = !update || update.version !== version;
+    update = { version, url: asset ? asset.browser_download_url : rel.html_url };
+    buildTrayMenu(); broadcast();
+    if (first) bubble(`새 버전 v${version}이 나왔어요. 팝업에서 받을 수 있어요`);
+  } catch { /* 인터넷이 없으면 다음에 다시 */ }
+}

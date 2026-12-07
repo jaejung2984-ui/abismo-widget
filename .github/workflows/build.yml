@@ -1,10 +1,14 @@
-# GitHub에 올리면 맥 · 윈도우 설치 파일을 자동으로 만들어요
-# Actions 탭 > build > Run workflow 로 실행하고, 끝나면 Artifacts에서 내려받기
+# 맥 · 윈도우 설치 파일을 자동으로 만들어요
+# GitHub 저장소 > Releases > Draft a new release 에서 v0.2.0 처럼 태그를 만들고 Publish 하면
+# 10분쯤 뒤 그 릴리스에 .dmg · .exe 가 붙고, 팀원 앱에 '새 버전' 알림이 떠요
+# (태그 숫자는 package.json 의 version 과 같아야 해요)
 name: build
 on:
   workflow_dispatch:
-  push:
-    tags: ['v*']
+  release:
+    types: [published]
+permissions:
+  contents: write
 jobs:
   build:
     strategy:
@@ -28,5 +32,11 @@ jobs:
         with:
           name: abismo-widget-${{ matrix.os }}
           path: |
+            dist/*.dmg
+            dist/*.exe
+      - if: github.event_name == 'release'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
             dist/*.dmg
             dist/*.exe

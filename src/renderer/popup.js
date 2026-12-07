@@ -1,4 +1,5 @@
 const app = document.getElementById('app');
+// window.api는 preload에서 전역으로 들어옴
 
 let S = null;                 // main에서 받은 상태
 let lastKey = '';
@@ -56,19 +57,21 @@ function header() {
 }
 function errorBox() {
   const msg = ui.error || S?.error;
-  return msg ? `<div class="error">${esc(msg)}</div>` : '';
+  const upd = S?.update ? `<button class="update" data-act="update">새 버전 v${esc(S.update.version)}이 나왔어요 <b>받기 ↓</b></button>` : '';
+  return upd + (msg ? `<div class="error">${esc(msg)}</div>` : '');
 }
+const isOnline = (name) => !!S.team?.find((t) => t.name === name)?.online;
 function memberRow() {
   const sel = ui.member || S.settings.me;
   return `<div class="members">${S.members.map((m) => {
     const n = todosOf(m).open.length;
     return `<button class="member ${m === sel ? 'sel' : ''}" data-act="member" data-v="${esc(m)}">
-      <span class="avatar">${esc(short(m))}${n ? `<span class="count">${n}</span>` : ''}</span><span class="name">${esc(short(m))}${m === S.settings.me ? ' (나)' : ''}</span></button>`;
+      <span class="avatar">${esc(short(m))}${n ? `<span class="count">${n}</span>` : ''}${isOnline(m) ? '<span class="dot" title="업무 중"></span>' : ''}</span><span class="name">${esc(short(m))}${m === S.settings.me ? ' (나)' : ''}</span></button>`;
   }).join('')}</div>`;
 }
 function tabs() {
   const t = (k, l) => `<button class="${ui.tab === k ? 'on' : ''}" data-act="tab" data-v="${k}">${l}</button>`;
-  return `<div class="tabs">${t('todo', '할 일')}${t('board', '게시판')}${t('meeting', '회의')}</div>`;
+  return `<div class="tabs">${t('todo', '할 일')}${t('board', '게시판')}${t('meeting', '회의')}${t('team', '팀')}</div>`;
 }
 
 function todoTab() {
@@ -114,6 +117,24 @@ function boardTab() {
   return h;
 }
 
+const fmtMin = (m) => { const h = Math.floor(m / 60); return h ? `${h}시간 ${m % 60}분` : `${m}분`; };
+function teamTab() {
+  const team = S.team;
+  if (!team) return `<div class="empty">노션 '작업 기록'을 불러오지 못했어요. ↻ 를 눌러 다시 시도해 주세요</div>`;
+  const list = [...team].sort((a, b) => b.minutes - a.minutes);
+  const max = Math.max(60, ...list.map((t) => t.minutes));
+  const total = list.reduce((a, t) => a + t.minutes, 0);
+  let h = `<div class="sec">이번 주 작업 시간<small>월요일부터 · 팀 합계 ${esc(fmtMin(total))}</small></div>`;
+  for (const t of list) {
+    h += `<div class="lb ${t.name === S.settings.me ? 'me' : ''}">
+      <span class="who">${esc(short(t.name))}${t.name === S.settings.me ? ' (나)' : ''}${t.online ? '<span class="live">업무 중</span>' : ''}</span>
+      <span class="bar"><span style="width:${Math.round((t.minutes / max) * 100)}%"></span></span>
+      <span class="min">${esc(fmtMin(t.minutes))}</span></div>`;
+  }
+  h += `<div class="note">'업무 시작하기'부터 '업무 종료'까지가 노션 기록 › 작업 기록에 쌓여요. 일시정지한 시간은 빠져요</div>`;
+  return h;
+}
+
 function meetingTab() {
   const { next, past, last } = meetingsSplit();
   let h = `<div class="sec">다음 회의</div>`;
@@ -134,7 +155,7 @@ function meetingTab() {
 
 function footer() {
   const w = S.work || { status: 'idle' };
-  let h = `<div class="foot-bar"><div class="prompt">말로 적으면 할 일로 정리해 줘요 · 2단계에서 열려요</div>`;
+  let h = `<div class="foot-bar">`;
   if (w.status === 'idle') h += `<div class="work"><button class="btn primary" data-act="work" data-v="start">업무 시작하기</button></div>`;
   else {
     h += `<div class="timer"><span>${w.status === 'paused' ? '일시정지 중' : '업무 중'} · 오늘 <span id="today">${hms(w.today)}</span></span><b id="elapsed">${hms(w.elapsed)}</b></div>`;
@@ -144,7 +165,7 @@ function footer() {
 }
 
 function mainView() {
-  const body = ui.tab === 'todo' ? todoTab() : ui.tab === 'board' ? boardTab() : meetingTab();
+  const body = ui.tab === 'todo' ? todoTab() : ui.tab === 'board' ? boardTab() : ui.tab === 'team' ? teamTab() : meetingTab();
   return header() + errorBox() + (ui.tab === 'todo' ? memberRow() : '<div style="height:6px"></div>') + tabs() + `<div class="body">${S.data ? body : '<div class="empty">노션을 불러오는 중이에요…</div>'}</div>` + footer();
 }
 
@@ -205,7 +226,7 @@ function setupView() {
 function render(force) {
   if (!S) return;
   if (!S.settings.hasToken || !S.settings.me) ui.view = 'setup';
-  const key = JSON.stringify([S.data, S.settings, S.error, S.work?.status, ui]);
+  const key = JSON.stringify([S.data, S.settings, S.error, S.work?.status, S.update, ui.tab === 'team' ? S.team : 0, ui]);
   if (!force && key === lastKey) { tick(); return; }
   if (!force && (ui.view === 'add' || ui.view === 'setup') && lastKey) { lastKey = key; return; } // 입력 중엔 다시 그리지 않기
   lastKey = key;
@@ -252,6 +273,7 @@ app.addEventListener('click', async (ev) => {
   if (act === 'tab') { ui.tab = v; render(true); }
   if (act === 'board') { ui.board = v; render(true); }
   if (act === 'open') api.open(v);
+  if (act === 'update') api.openUpdate();
   if (act === 'add') { ui.view = 'add'; ui.error = ''; render(true); document.getElementById('f-title')?.focus(); }
   if (act === 'back') { ui.view = 'main'; ui.error = ''; render(true); }
   if (act === 'next') { ui.view = 'next'; render(true); }

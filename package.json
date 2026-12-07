@@ -1,14 +1,14 @@
 {
   "name": "abismo-widget",
   "productName": "아비즈모 위젯",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "아비즈모 팀 노션을 고래 아이콘 하나로 보는 데스크톱 위젯",
   "main": "src/main.js",
   "scripts": {
     "start": "electron .",
     "test": "node test/notion.test.js",
-    "dist:mac": "electron-builder --mac",
-    "dist:win": "electron-builder --win"
+    "dist:mac": "electron-builder --mac --publish never",
+    "dist:win": "electron-builder --win --publish never"
   },
   "devDependencies": {
     "electron": "^33.2.0",
@@ -33,7 +33,8 @@
         }
       ],
       "icon": "assets/icon.png",
-      "category": "public.app-category.productivity"
+      "category": "public.app-category.productivity",
+      "identity": "-"
     },
     "win": {
       "target": [
@@ -53,5 +54,6 @@
   },
   "allowScripts": {
     "electron@33.4.11": true
-  }
+  },
+  "updateRepo": "jaejung2984-ui/abismo-widget"
 }

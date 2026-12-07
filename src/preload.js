@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld('api', {
   decisions: (id) => ipcRenderer.invoke('decisions', id),
   work: (action) => ipcRenderer.invoke('work', action),
   open: (url) => ipcRenderer.send('open', url),
+  openUpdate: () => ipcRenderer.send('open-update'),
   togglePopup: () => ipcRenderer.send('toggle-popup'),
   hidePopup: () => ipcRenderer.send('hide-popup'),
   iconHover: (over) => ipcRenderer.send('icon-hover', over),

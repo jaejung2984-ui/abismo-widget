@@ -13,8 +13,8 @@ const D={todos:[
  posts:[{id:'p1',url:'https://notion.so',title:'[게시글 제목]',type:'논의사항',fields:['UI'],status:'진행 중',importance:'높음',author:'최재정',created:iso(-2)}],
  tracks:[{id:'k1',title:'HUD',status:'진행 중',part:'UI'}],loadedAt:new Date().toISOString()};
 let work={status:'idle',elapsed:0,today:0};
-const st=()=>({settings:{me:'최재정',hasToken:true,nudgeOn:true,nudgeMinutes:30},members:['최재정','한승우','남민지','장민준','정재윤','최우아'],data:D,error:null,work,hasNews:false});
-window.api={state:async()=>st(),refresh:async()=>st(),saveSettings:async()=>st(),setDone:async()=>true,createTodo:async()=>({}),decisions:async()=>['대화창: 말풍선 유지. 독백 · 상황 대사는 시스템 팝업','다음 회의: 11/21 (토) 10:30'],work:async(a)=>{work=a==='start'?{status:'running',elapsed:3723000,today:3723000}:work;return st();},open(){},togglePopup(){},hidePopup(){},iconHover(){},onState(){},onBubble(){}};`;
+const st=()=>({settings:{me:'최재정',hasToken:true,nudgeOn:true,nudgeMinutes:30},members:['최재정','한승우','남민지','장민준','정재윤','최우아'],data:D,team:[{name:'최재정',minutes:250,online:work.status!=='idle'},{name:'한승우',minutes:400,online:true},{name:'남민지',minutes:95,online:false},{name:'장민준',minutes:0,online:false},{name:'정재윤',minutes:0,online:false},{name:'최우아',minutes:0,online:false}],update:{version:'0.3.0',url:'https://github.com'},error:null,work,hasNews:false});
+window.api={openUpdate(){},state:async()=>st(),refresh:async()=>st(),saveSettings:async()=>st(),setDone:async()=>true,createTodo:async()=>({}),decisions:async()=>['대화창: 말풍선 유지. 독백 · 상황 대사는 시스템 팝업','다음 회의: 11/21 (토) 10:30'],work:async(a)=>{work=a==='start'?{status:'running',elapsed:3723000,today:3723000}:work;return st();},open(){},togglePopup(){},hidePopup(){},iconHover(){},onState(){},onBubble(){}};`;
 (async () => {
   const b = await chromium.launch();
   const p = await b.newPage({ viewport: { width: 380, height: 680 } });
@@ -30,6 +30,7 @@ window.api={state:async()=>st(),refresh:async()=>st(),saveSettings:async()=>st()
   await p.click('[data-act=back]'); await p.click('[data-act=tab][data-v=board]'); await shot('board');
   await p.click('[data-act=tab][data-v=todo]'); await p.click('[data-act=add]'); await shot('add');
   await p.click('[data-act=back]'); await p.click('[data-act=work][data-v=start]'); await shot('work');
+  await p.click('[data-act=tab][data-v=team]'); await shot('team');
   await p.click('[data-act=setup]'); await shot('setup');
   console.log(shots.join('\n'));
   const ic = await b.newPage({ viewport: { width: 240, height: 76 } });
