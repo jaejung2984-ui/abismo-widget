@@ -1,0 +1,4 @@
+node_modules/
+dist/
+test/shot-*.png
+test/sheet.png

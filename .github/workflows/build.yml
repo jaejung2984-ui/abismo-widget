@@ -1,0 +1,32 @@
+# GitHub에 올리면 맥 · 윈도우 설치 파일을 자동으로 만들어요
+# Actions 탭 > build > Run workflow 로 실행하고, 끝나면 Artifacts에서 내려받기
+name: build
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - os: macos-latest
+            cmd: dist:mac
+          - os: windows-latest
+            cmd: dist:win
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - run: npm install
+      - run: npm test
+      - run: npm run ${{ matrix.cmd }}
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+      - uses: actions/upload-artifact@v4
+        with:
+          name: abismo-widget-${{ matrix.os }}
+          path: |
+            dist/*.dmg
+            dist/*.exe

@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'">
+<title>말풍선</title>
+<style>
+  html, body { margin: 0; background: transparent; overflow: hidden; font-family: -apple-system, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif; }
+  .bubble { position: absolute; right: 8px; bottom: 10px; max-width: 290px; padding: 11px 15px; border-radius: 14px; background: #FFFFFF; color: #2A2F38; font-size: 14px; line-height: 1.45; box-shadow: 0 4px 14px rgba(20,30,50,.2); opacity: 0; transform: translateY(6px); transition: opacity .2s, transform .2s; }
+  .bubble::after { content: ''; position: absolute; right: 26px; bottom: -6px; width: 12px; height: 12px; background: #FFFFFF; transform: rotate(45deg); }
+  .bubble.show { opacity: 1; transform: none; }
+</style>
+</head>
+<body>
+<div class="bubble" id="b"></div>
+<script src="bubble.js"></script>
+</body>
+</html>
