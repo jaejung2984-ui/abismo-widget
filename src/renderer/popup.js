@@ -61,12 +61,17 @@ function errorBox() {
   return upd + (msg ? `<div class="error">${esc(msg)}</div>` : '');
 }
 const isOnline = (name) => !!S.team?.find((t) => t.name === name)?.online;
+// 멤버 프로필 이미지 (assets/avatars). 없으면 이름 글자로 표시
+const AVATAR = { '최재정': 'jaejung', '한승우': 'seungwoo', '남민지': 'minji', '장민준': 'minjun', '최우아': 'ua' };
+function avatarInner(m) {
+  return AVATAR[m] ? `<img src="../../assets/avatars/${AVATAR[m]}.png" alt="">` : esc(short(m));
+}
 function memberRow() {
   const sel = ui.member || S.settings.me;
   return `<div class="members">${S.members.map((m) => {
     const n = todosOf(m).open.length;
     return `<button class="member ${m === sel ? 'sel' : ''}" data-act="member" data-v="${esc(m)}">
-      <span class="avatar">${esc(short(m))}${n ? `<span class="count">${n}</span>` : ''}${isOnline(m) ? '<span class="dot" title="업무 중"></span>' : ''}</span><span class="name">${esc(short(m))}${m === S.settings.me ? ' (나)' : ''}</span></button>`;
+      <span class="avatar">${avatarInner(m)}${n ? `<span class="count">${n}</span>` : ''}${isOnline(m) ? '<span class="dot" title="업무 중"></span>' : ''}</span><span class="name">${esc(short(m))}${m === S.settings.me ? ' (나)' : ''}</span></button>`;
   }).join('')}</div>`;
 }
 function tabs() {
@@ -166,7 +171,7 @@ function footer() {
 
 function mainView() {
   const body = ui.tab === 'todo' ? todoTab() : ui.tab === 'board' ? boardTab() : ui.tab === 'team' ? teamTab() : meetingTab();
-  return header() + errorBox() + (ui.tab === 'todo' ? memberRow() : '<div style="height:6px"></div>') + tabs() + `<div class="body">${S.data ? body : '<div class="empty">노션을 불러오는 중이에요…</div>'}</div>` + footer();
+  return header() + errorBox() + tabs() + (ui.tab === 'todo' ? memberRow() : '') + `<div class="body">${S.data ? body : '<div class="empty">노션을 불러오는 중이에요…</div>'}</div>` + footer();
 }
 
 function subHead(title, sub) {

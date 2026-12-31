@@ -1,7 +1,7 @@
 {
   "name": "abismo-widget",
   "productName": "Abismo Widget",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "아비즈모 팀 노션을 고래 아이콘 하나로 보는 데스크톱 위젯",
   "main": "src/main.js",
   "scripts": {
