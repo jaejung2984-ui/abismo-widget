@@ -4,6 +4,9 @@ const fs = require('fs');
 const { Notion, MEMBERS, weekStart } = require('./notion');
 const pkg = require('../package.json');
 
+// 설정 저장 위치는 이름이 바뀌어도 그대로 (예전 이름 폴더)
+app.setPath('userData', path.join(app.getPath('appData'), '아비즈모 위젯'));
+
 const ICON_W = 240, ICON_H = 76;     // 아이콘 창 (왼쪽 투명 영역에 타이머 알약)
 const POPUP_W = 380, POPUP_H = 680;
 const BUBBLE_W = 320, BUBBLE_H = 96;

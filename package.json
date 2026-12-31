@@ -1,7 +1,7 @@
 {
   "name": "abismo-widget",
-  "productName": "아비즈모 위젯",
-  "version": "0.2.0",
+  "productName": "Abismo Widget",
+  "version": "0.2.1",
   "description": "아비즈모 팀 노션을 고래 아이콘 하나로 보는 데스크톱 위젯",
   "main": "src/main.js",
   "scripts": {
@@ -16,7 +16,7 @@
   },
   "build": {
     "appId": "com.physica.abismo-widget",
-    "productName": "아비즈모 위젯",
+    "productName": "Abismo Widget",
     "files": [
       "src/**/*",
       "assets/**/*",
@@ -34,7 +34,10 @@
       ],
       "icon": "assets/icon.png",
       "category": "public.app-category.productivity",
-      "identity": "-"
+      "identity": null,
+      "extendInfo": {
+        "CFBundleDisplayName": "아비즈모 위젯"
+      }
     },
     "win": {
       "target": [
@@ -49,11 +52,14 @@
     },
     "nsis": {
       "oneClick": true,
-      "perMachine": false
-    }
+      "perMachine": false,
+      "shortcutName": "아비즈모 위젯"
+    },
+    "artifactName": "abismo-widget-${version}-${arch}.${ext}",
+    "afterPack": "build/after-pack.js"
   },
+  "updateRepo": "jaejung2984-ui/abismo-widget",
   "allowScripts": {
     "electron@33.4.11": true
-  },
-  "updateRepo": "jaejung2984-ui/abismo-widget"
+  }
 }
